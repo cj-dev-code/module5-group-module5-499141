@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Page specific information-->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calendar</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Welcome label -->
+<label id="welcome_label"></label><br>
+
+<!-- Login section-->
+<div id="login">
+    <input hidden id="csrf_token">
+    <label for="username">Username:</label>
+    <input type="text" name="username" id="username">
+    <label for="username">Password:</label>
+    <input type="text" name="password" id="password">
+    <button id="loginbtn">Log in</button>
+    <button id="registerbtn">Register</button>
+    <button id="logoutbtn">Log Out</button>
+    <label id="registerLabel"></label><br>
+</div>
+
+<!-- Calendar specific stuff.-->
+<br>
+<div id="body" hidden>
+<div id="calendarRelated">
+<div id="calendarSelector">
+    <!-- For Calendar Selection-->
+    <label>Calendar:</label><br>
+    <select id="calendars" name="calendars_list" MULTIPLE SIZE = 6> </select>
+</div>
+    <div id="calendarControls">
+        <div id="calendar_editor" hidden>
+            <!-- User Input-->
+            <label for="title">Title:</label>
+            <input type="text" id="calendar_editor_title" name="title" required>
+
+            <!-- Calendar ID helper -->
+            <input hidden type="number" id="calendar_editor_id">
+
+            <!-- Buttons for Calendar Management-->
+            <button type="button" id="saveCalendarButton">Save</button>
+            <button type="button" id="deleteCalendarButton">Delete</button>
+            <button type="button" id="cancelCalendarButton">Close</button>
+        </div>
+        <div id="calendar_viewers" hidden>
+            <!-- Selection for Calendar Sharing-->
+            <label>Users</label><br>
+            <select id="c_users" name="users_list" MULTIPLE SIZE = 6> </select>
+            <button type="button" id="c_shareBtn">Share</button>
+            <button type="button" id="c_unshareBtn">Unshare</button>
+        </div>
+    </div>
+</div>
+
+<!-- Controls for calendar-->
+<div class="controls">
+    <label id="calendarTitle">Please Select a Calendar</label><br>
+    <button id="prevYear">Previous Year</button>
+    <button id="prevMonth">Previous Month</button>
+    <span id="currentMonthYear"></span>
+    <button id="nextMonth">Next Month</button>
+    <button id="nextYear">Next Year</button>
+</div>
+<!-- Calendar Editor -->
+<div id="calendarContainer"></div>
+<form class="newEventBox" id="eventForm">
+    <label for="title">Title:</label>
+    <input type="text" id="title" name="title" required>
+
+    <label for="date">Date:</label>
+    <input type="date" id="date" name="date" readonly>
+
+    <label for="time">Time:</label>
+    <input type="time" id="time" name="time">
+
+    <input hidden type="number" id="id">
+
+    <button type="button" id="saveButton">Save</button>
+    <button type="button" id="deleteButton">Delete</button>
+    <button type="button" id="cancelButton">Close</button>
+  </form>
+
+<!-- Event Box.-->
+  <div id="events_viewer" hidden>
+    <label id='eventsLabel' for="events">Events:</label><br>
+    <select id="events" name="selectBox" MULTIPLE SIZE = 6> 
+    </select>
+  </div>
+</div>
+<script>
+    // Wrapper for fetch api.
+    async function fetch_handler(data){
+        var result;
+        await fetch('databasei.php', {
+        method: "POST",
+        headers: {'Content-Type': 'application/json',},
+        body: JSON.stringify(data)}).then(res => res.json())
+        .then(response => {
+        console.log('Success:', JSON.stringify(response));
+        result = response['result'];});
+        return result;
+    }
+
+    // Stupid design choice, but this function gets called whenever the page loads.
+    async function onLoad(){
+        const data = {type:"ONLOAD"};
+
+        result = await fetch_handler(data);
+
+        // Set the CSRF token as an HTTP-only cookie
+        document.getElementById("csrf_token").value=result['token'];
+        document.getElementById('welcome_label').textContent = "Welcome, " + result['username'];
+        document.getElementById("registerLabel").style.display="none";
+
+        // Store the username in a global variable and that's it.
+        delete result['token'];
+        onload_result=result;
+
+        // Get Calendars logged in user can view.
+        if (onload_result['username'] != 'Guest'){
+            result = await getCalendars();
+            populateCalendars(result);
+            document.getElementById('body').style.display = "block";
+//            console.log(onload_result);
+            document.getElementById('calendarTitle').textContent = onload_result['calendartitle'];
+            document.getElementById('logoutbtn').style.display="inline-block";
+        }
+        // Do formatting 
+        else {document.getElementById('body').style.display = "none";
+        document.getElementById('logoutbtn').style.display="none";
+    }}
+
+
+    const d = new Date();
+    // Default calendar stuff.
+    let currentYear = d.getFullYear();
+    let currentMonth = d.getMonth();
+
+    // Calendar Creation stuff.
+    function createCalendar(year, month) {
+        // get the month information
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const firstDayOfMonth = new Date(year, month, 1).getDay();
+
+        // make a table
+        const table = document.createElement('table');
+        // row for the weekday labels
+        const headerRow = table.insertRow();
+        const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+        // Create header row with days of the week
+        daysOfWeek.forEach(day => {
+            const th = document.createElement('th');
+            th.textContent = day;
+            headerRow.appendChild(th);
+        });
+
+        // Create calendar cells
+        let dayCounter = 1;
+        // 7 weeks is always too much.
+        for (let i = 0; i < 6; i++) {
+            // Make a new row on every iteration
+            const row = table.insertRow();
+
+            for (let j = 0; j < 7; j++) {
+                // add 7 days to each row
+                const cell = row.insertCell();
+
+                if ((i === 0 && j < firstDayOfMonth) || dayCounter > daysInMonth) {
+                    // Empty cells before the first day and after the last day of the month
+                    cell.textContent = '';
+                } else {
+                    // Fill in the day number
+                    cell.textContent = dayCounter;
+                    // Make the days clickable.
+                    cell.addEventListener('click', async function() {
+                        if (!onload_result['logged_in']){return;}
+                        const clickedDate = new Date(year, month, cell.textContent);
+                        selectedDate = new Date(currentYear, currentMonth, cell.textContent);
+                        populateForm("", "", selectedDate, "");
+                        
+                        // show events associated with this day and user.
+                        result = await getEvents(selectedDate.toISOString().split('T')[0]);
+                        console.log(result);
+                        populateEvents(result);
+                        showEvents();
+
+                    });
+                    dayCounter++;
+                }
+            }
+        }
+
+        // add the table.
+        document.getElementById('calendarContainer').innerHTML = '';
+        document.getElementById('calendarContainer').appendChild(table);
+        document.getElementById('currentMonthYear').textContent = `${months[month]} ${year}`;
+    }
+
+    // Remove the calendar.
+    function clearCalendar() {
+        const existingTable = document.querySelector('table');
+        if (existingTable) {
+            existingTable.remove();
+        }
+    }
+
+    // go back a year.
+    function prevYear() {
+        clearCalendar();
+        currentYear--;
+        createCalendar(currentYear, currentMonth);
+    }
+
+    // go forward a year
+    function nextYear() {
+        clearCalendar();
+        currentYear++;
+        createCalendar(currentYear, currentMonth);
+    }
+
+    // go back a month
+    function prevMonth() {
+        clearCalendar();
+        currentMonth--;
+        if (currentMonth < 0) {
+            currentMonth = 11;
+            currentYear--;
+        }
+        createCalendar(currentYear, currentMonth);
+    }
+
+    // go forward a month
+    function nextMonth() {
+        clearCalendar();
+        currentMonth++;
+        if (currentMonth > 11) {
+            currentMonth = 0;
+            currentYear++;
+        }
+        createCalendar(currentYear, currentMonth);
+    }
+
+    // post to event editor
+    function populateForm(id, title, date, time) {
+        
+        document.getElementById('id').value = id;
+        document.getElementById('title').value = title;
+        document.getElementById('date').valueAsDate= new Date(date);
+        document.getElementById('time').value = time;
+    
+    }
+
+    // show event editor
+    function showEventForm() {
+        document.getElementById('eventForm').style.display = 'block';
+    }
+
+    // hide event editor
+    function hideEventForm() {
+        document.getElementById('eventForm').style.display = 'none';
+    }
+
+    // show calendar editor
+    function showCalendarEditor(){
+        showCalendarControls();
+        document.getElementById('calendar_editor').style.display = 'block';
+    }
+
+    // hide calendar editor
+    function hideCalendarEditor(){
+        document.getElementById('calendar_editor').style.display = 'none';
+        if (document.getElementById('calendar_viewers').style.display == "none") hideCalendarControls();
+    }
+
+    // show events of that day
+    function showEvents(){
+        document.getElementById('events_viewer').style.display = 'block';
+        
+    }
+
+    // hide events of that day.
+    function hideEvents(){
+        document.getElementById('events_viewer').style.display = 'none';
+    }
+
+    // show whatever this thing is. (it's been a while since I worked on this)
+    function showCalendarViewers(){
+        showCalendarControls();
+        document.getElementById('calendar_viewers').style.display = "block";
+    }
+
+    // hide whatever this thing is. (it's been a while since I worked on this)
+    function hideCalendarViewers(){
+        document.getElementById('calendar_viewers').style.display = "none";
+        if (document.getElementById('calendar_editor').style.display == "none") hideCalendarControls();
+    }
+
+    // show the calendar controls
+    function showCalendarControls(){
+        document.getElementById('calendarControls').style.display = 'flex';
+    }
+    
+    // hide the calendar controls.
+    function hideCalendarControls(){
+        document.getElementById('calendarControls').style.display = 'none';
+    }
+
+
+    // Function to clear all options from the select box
+    function clearSelectBox() {
+      var selectBox = document.getElementById("events");
+
+      // Clear all options
+      while (selectBox.options.length > 0) {
+        selectBox.remove(0);
+      }
+    }
+
+    // get the events via our fetch handler.
+    async function getEvents(date){
+        const data = { type: "GET",
+                       userid: 0,
+                       date: date,
+                       csrf_token: document.getElementById("csrf_token").value
+                    };
+        
+        return await fetch_handler(data);
+    }
+
+    // get an event via the fetch handler.
+    async function getEvent(id){
+        const data = { type: "GET_SINGLE",
+                       id: id,
+                       csrf_token: document.getElementById("csrf_token").value
+                    };
+        
+        return await fetch_handler(data);
+    }
+    
+    // show the events. 
+    function populateEvents(options){
+        clearSelectBox();
+        // get the event listing box.
+        var selectBox = document.getElementById("events");
+        if (options.length == 0){
+            var optionElement = document.createElement("option");
+            optionElement.value = -2;optionElement.text = "No Events";
+            selectBox.add(optionElement);
+        }
+        // Loop through the data and add options to the select box
+        options.forEach(function(option) {
+            console.log(option);
+            var optionElement = document.createElement("option");
+            optionElement.value = option['id'];
+            if (option['id']>=0){optionElement.text = "[" + option['datetime'] + "] " + option['title'];}
+            else {optionElement.text = option['title'];}// how to sanitize this output?
+            selectBox.add(optionElement);
+            });
+        }
+
+    // get the calendars.
+    async function getCalendars(){
+        const data = { type: "GET_CALENDARS",
+                       csrf_token: document.getElementById("csrf_token").value};
+        result = await fetch_handler(data);
+        console.log(result);
+        return await fetch_handler(data);
+
+    }
+
+    // show the calendars in the calendar listing.
+    function populateCalendars(options){
+        var selectBox = document.getElementById("calendars");
+        // Clear existing options
+        while (selectBox.options.length > 0) {selectBox.remove(0);}
+
+        options.forEach(function(option) {
+            var optionElement = document.createElement("option");
+            optionElement.value = option['id'];
+            if (option['id']>=0){optionElement.text = "[" + option['username'] + "] " + option['title'];}
+            else {optionElement.text = option['title'];}// how to sanitize this output?
+            selectBox.add(optionElement);});}
+    
+    // post relevant info to the calendar editor.
+    function populateCalendarEditor(id, title){
+        document.getElementById('calendar_editor_id').value = id;
+        document.getElementById('calendar_editor_title').value = title;
+    }
+    
+    // post relevant info to the calendar viewers. That's i think people who can view this calendar.
+    async function populateCalendarViewers(){
+        data = {type: "GET_USERS",
+                csrf_token:document.getElementById("csrf_token").value};
+        users = await fetch_handler(data);
+        data = {type: "GET_CALENDAR_VIEWERS",
+                csrf_token:document.getElementById("csrf_token").value}
+        viewers = await fetch_handler(data);
+        
+        // get all these people and stick them in this box.
+        viewers_ = {};
+        viewers.forEach(function(viewer){viewers_[viewer['username']] = viewer['userid'];});
+
+        // c_users = calendar_users = anyone who can interact with the calendar.
+        var viewerBox = document.getElementById("c_users");
+        while (viewerBox.options.length > 0) viewerBox.remove(0);
+
+        // populate for each user.
+        users.forEach(function(option){
+            if (option['userid']==onload_result['userid']) return;
+            optionElement = document.createElement("option");
+            optionElement.value = option['userid'];
+            if (viewers_.hasOwnProperty(option['username'])) optionElement.text = "[Shared] "+option['username'];
+            else optionElement.text = option['username'];
+            viewerBox.add(optionElement);});}
+
+
+    // select the calendar and get info.
+    async function selectCalendar(calendarID){
+        const data = { type: "SELECT_CALENDAR",
+                       id: calendarID,
+                       csrf_token: document.getElementById("csrf_token").value
+                    };
+        return await fetch_handler(data);
+    }
+
+    // variable for months.
+    const months = [
+        'January', 'February', 'March', 'April',
+        'May', 'June', 'July', 'August',
+        'September', 'October', 'November', 'December'
+    ];
+
+    // EVENT LISTENERS
+    document.getElementById('prevYear').addEventListener('click', function() {
+        clearCalendar();
+        currentYear--;
+        createCalendar(currentYear, currentMonth);
+    });
+    document.getElementById('nextYear').addEventListener('click', function() {
+        clearCalendar();
+        currentYear++;
+        createCalendar(currentYear, currentMonth);
+    });
+
+    document.getElementById('prevMonth').addEventListener('click', function() {
+        clearCalendar();
+        currentMonth--;
+        if (currentMonth < 0) {
+            currentMonth = 11;
+            currentYear--;
+        }
+        createCalendar(currentYear, currentMonth);
+    });
+
+    document.getElementById('nextMonth').addEventListener('click', function() {
+        clearCalendar();
+        currentMonth++;
+        if (currentMonth > 11) {
+            currentMonth = 0;
+            currentYear++;
+        }
+        createCalendar(currentYear, currentMonth);
+    });
+
+    document.getElementById('saveButton').addEventListener('click', async function() {
+        // Handle save button click
+        const data = { type: "SAVE",
+                       id: document.getElementById('id').value,
+                       title: document.getElementById('title').value,
+                       date: document.getElementById('date').value,
+                       time: document.getElementById('time').value,
+                       csrf_token: document.getElementById("csrf_token").value};
+        await fetch_handler(data);
+        // Repopulate events
+        await populateEvents(await getEvents(document.getElementById('date').value));
+        // Hide event editor.
+        hideEventForm();
+    });
+    document.getElementById('deleteButton').addEventListener('click', async function() {
+        // Handle delete button click
+        // Repopulate events
+        const data = {type: "DELETE",
+                      id: document.getElementById('id').value,
+                      csrf_token: document.getElementById("csrf_token").value};
+        await fetch_handler(data);
+        // Repopulate events
+        await populateEvents(await getEvents(document.getElementById('date').value));
+        // Hide event editor.
+        hideEventForm();
+    });
+    document.getElementById('cancelButton').addEventListener('click', function() {
+        // Handle cancel button click
+        hideEventForm();
+    });
+
+    document.getElementById('cancelCalendarButton').addEventListener('click', function() {
+        // Handle cancel button click
+        hideCalendarEditor();
+    });
+
+    // Add an event listener to the select box
+    document.getElementById("events").addEventListener("change", async function() {
+      if (onload_result['calendarownerid']!=onload_result['userid'])return;
+      var selectedValue = this.value;
+      if (selectedValue >= -1){
+        if (selectedValue >=0){
+            result = await getEvent(selectedValue);
+            populateForm(result['id'], result['title'], result['datetime'].split(' ')[0] , result['datetime'].split(' ')[1]);}
+        else if (selectedValue == -1){
+            populateForm("", "", document.getElementById("date").value, "");}
+        showEventForm();
+      }
+    });
+
+    // handler for calendar selection.
+    document.getElementById("calendars").addEventListener("change", async function() {
+      var selectedValue = this.value;
+      // user picked a real option. 
+      if (selectedValue >= -1){
+        if (selectedValue >=0){ // User chose a calendar.
+            result = await selectCalendar(selectedValue);
+            document.getElementById("calendarTitle").textContent=result['title'];
+            // if the chosen calendar is theirs, enable editing functionalities.
+            if (onload_result['userid'] == result['ownerid']){
+                populateCalendarEditor(result['id'], result['title']);
+                populateCalendarViewers();
+                
+                showCalendarControls();showCalendarViewers();showCalendarEditor();}
+            // otherwise, hide the editing functionalities.
+            else {hideCalendarViewers();hideCalendarEditor();}
+        }
+        // user chose new calendar
+        else if (selectedValue == -1){populateCalendarEditor("", "");hideCalendarViewers();showCalendarEditor();}
+      }
+      hideEvents();hideEventForm(); 
+      await onLoad();
+    });
+
+    // save the calendar editor info.
+    // need a fix for the title update.
+    document.getElementById("saveCalendarButton").addEventListener("click", async function(){
+        // Handle save button click
+        const data = { type: "SAVE_CALENDAR",
+                       id: document.getElementById('calendar_editor_id').value,
+                       title: document.getElementById('calendar_editor_title').value,
+                       csrf_token: document.getElementById("csrf_token").value};
+        await fetch_handler(data);
+        // Repopulate events
+        await populateCalendars(await getCalendars());
+        // Hide Calendar Editor.
+        hideCalendarEditor();
+        // onload?
+        await onLoad(); 
+    });
+
+    // delete the selected calendar.
+    document.getElementById("deleteCalendarButton").addEventListener("click", async function(){
+        // Handle save button click
+        const data = { type: "DELETE_CALENDAR",
+                       id: document.getElementById('calendar_editor_id').value,
+                       csrf_token: document.getElementById("csrf_token").value};
+        await fetch_handler(data);
+        // Repopulate events
+        await populateCalendars(await getCalendars());
+        // Hide Calendar Editor.
+        hideCalendarEditor();    
+        // hide calendar_viewer_editor
+        hideCalendarViewers();
+    });
+
+    // share the calendar.
+    document.getElementById("c_shareBtn").addEventListener("click", async function(){
+        data = {type: "SHARE_CALENDAR",
+                id: document.getElementById("c_users").value,
+                csrf_token:document.getElementById("csrf_token").value};
+        await fetch_handler(data);
+        populateCalendarViewers();
+    });
+
+    // unshare the calendar.
+    document.getElementById("c_unshareBtn").addEventListener("click", async function(){
+        data = {type: "UNSHARE_CALENDAR",
+                id: document.getElementById("c_users").value,
+                csrf_token:document.getElementById("csrf_token").value};
+        await fetch_handler(data);
+        populateCalendarViewers();
+    });
+
+    // log in.
+    document.getElementById("loginbtn").addEventListener("click", async function(){
+        const data = {type:"LOGIN",
+                      username:document.getElementById("username").value,
+                      password:document.getElementById("password").value,
+                      csrf_token: document.getElementById("csrf_token").value
+                      
+        };
+
+        await fetch_handler(data);
+        await onLoad();
+
+        hideEvents();
+        hideEventForm();
+        hideCalendarControls();
+    });
+
+    // register.
+    document.getElementById("registerbtn").addEventListener("click", async function(){
+        const data = {type:"REGISTER",
+                      username:document.getElementById("username").value,
+                      password:document.getElementById("password").value,
+                      csrf_token: document.getElementById("csrf_token").value
+        };
+
+        result = await fetch_handler(data);
+    
+        document.getElementById("registerLabel").textContent = result["feedback"];
+        document.getElementById("registerLabel").style.display='block';
+        document.getElementById("registerLabel").style.visibility = "visible";
+        });
+
+    document.getElementById("logoutbtn").addEventListener("click", async function(){
+        const data = {type:"LOGOUT",
+                    csrf_token: document.getElementById("csrf_token").value};
+        await fetch_handler(data);
+        await onLoad();
+    });
+    
+
+    var onload_result;
+    //onLoad()
+    onLoad();
+
+    // Create the table based calendar.
+    createCalendar(currentYear, currentMonth);
+</script>
+
+</body>
+</html>

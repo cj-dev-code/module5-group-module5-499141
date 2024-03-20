@@ -1,0 +1,60 @@
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    border: 1px solid #ddd;
+    padding: 8px;
+    text-align: center;
+}
+
+th {
+    background-color: #f2f2f2;
+}
+
+.controls {
+    margin-bottom: 20px;
+}
+
+#eventForm input, #eventForm button {
+    margin-top: 8px;
+}
+
+#eventForm{
+    width: 800px; /* Set your desired width */
+    height: 50px; /* Set your desired height */
+    border: 2px solid #000000; /* Set your desired background color */
+    /* Add any other styling properties as needed */
+    vertical-align: top;
+    display: none;
+}
+/* For Seperating the Author Selector Section, Story Section, and Comment Section */
+#login {
+    width: 700px; /* Set your desired width */
+    height: 50px; /* Set your desired height */
+    border: 2px solid #000000; /* Set your desired background color */
+    /* Add any other styling properties as needed */
+    display: inline-block;
+    vertical-align: top;
+}
+
+#calendarRelated{
+    display: flex;
+}
+
+#calendarControls{
+    width: 500px; /* Set your desired width */
+    height: 150px; /* Set your desired height */
+    border: 1px solid #000000; /* Set your desired background color */
+    display: none;
+    flex-direction: column;
+}
+#calendarSelector{
+    width: 200px; /* Set your desired width */
+    height: 150px; /* Set your desired height */
+    border: 1px solid #000000; /* Set your desired background color */
+    display: inline-block;
+}
+
