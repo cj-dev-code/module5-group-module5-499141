@@ -16,6 +16,7 @@ Known "bug":
     and also closing out of the calendar editor. I just wanted to call it out, cause this is really a design fault
     less a bug.
 
+See notes.txt for more information.
 
 Account information*:
     wustl__1, T7Y<L[3*P2M!/Z6{H=R_5-
