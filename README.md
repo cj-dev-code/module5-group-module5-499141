@@ -21,3 +21,5 @@ See notes.txt for more information.
 Account information*:
     wustl__1, T7Y<L[3*P2M!/Z6{H=R_5-
     wustl__2, W+7@L]J$Q"CV;EG=Z9*U6Y
+
+    -5 according to rubric, creative portion of sharing is only worth 5 points. But your sharing is more fancy so I will award you 10 points.
